@@ -8,18 +8,18 @@ def _rms_norm_triton_kernel(
     x_ptr,
     weight_ptr,
     out_ptr,
-    hidden,
+    K,
     eps,
     BLOCK_SIZE: tl.constexpr,
 ):
     pid = tl.program_id(0)
     offsets = tl.arange(0, BLOCK_SIZE)
-    mask = offsets < hidden
-    row = pid * hidden + offsets
+    mask = offsets < K
+    row = pid * K + offsets
 
     x = tl.load(x_ptr + row, mask=mask, other=0.0).to(tl.float32)
     weight = tl.load(weight_ptr + offsets, mask=mask, other=0.0).to(tl.float32)
-    inv_rms = tl.rsqrt(tl.sum(x * x, axis=0) / hidden + eps)
+    inv_rms = tl.rsqrt(tl.sum(x * x, axis=0) / K + eps)
     y = x * inv_rms * weight
     tl.store(out_ptr + row, y, mask=mask)
 

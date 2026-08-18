@@ -1,4 +1,5 @@
 import torch
+from itertools import product
 
 from iplee_ai_kernels.backend import Backend, get_default_backend
 from iplee_ai_kernels.utils.tester import TesterAbc
@@ -29,21 +30,21 @@ class RmsNormTester(TesterAbc):
         self,
         backend: Backend,
         *,
-        tokens: int = 8192,
-        hidden: int = 3584,
+        M: int = 8192,
+        K: int = 3584,
         dtype: torch.dtype = torch.bfloat16,
         device: torch.device | str = "cuda",
     ):
         super().__init__(backend)
-        self.tokens = tokens
-        self.hidden = hidden
+        self.M = M
+        self.K = K
         self.dtype = dtype
         self.device = device
 
     def summary(self) -> str:
         return (
             f"rms norm: backend={self.backend.value}, "
-            f"shape=({self.tokens}, {self.hidden}), "
+            f"shape=({self.M}, {self.K}), "
             f"dtype={self.dtype}, device={self.device}"
         )
 
@@ -53,8 +54,8 @@ class RmsNormTester(TesterAbc):
         warmup: int = 25,
         rep: int = 100,
     ) -> dict[str, float]:
-        x = torch.randn(self.tokens, self.hidden, device=self.device, dtype=self.dtype)
-        weight = torch.randn(self.hidden, device=self.device, dtype=self.dtype)
+        x = torch.randn(self.M, self.K, device=self.device, dtype=self.dtype)
+        weight = torch.randn(self.K, device=self.device, dtype=self.dtype)
         torch_elapsed_us = self._benchmark_elapsed_us(
             lambda: rms_norm(x, weight, backend=Backend.TORCH),
             warmup=warmup,
@@ -72,8 +73,8 @@ class RmsNormTester(TesterAbc):
         }
 
     def check(self) -> dict[str, float]:
-        x = torch.randn(self.tokens, self.hidden, device=self.device, dtype=self.dtype)
-        weight = torch.randn(self.hidden, device=self.device, dtype=self.dtype)
+        x = torch.randn(self.M, self.K, device=self.device, dtype=self.dtype)
+        weight = torch.randn(self.K, device=self.device, dtype=self.dtype)
         actual = rms_norm(x, weight, backend=self.backend)
         expected = rms_norm(x, weight, backend=Backend.TORCH)
         atol, rtol = (
@@ -91,20 +92,18 @@ class RmsNormTester(TesterAbc):
 
 
 if __name__ == "__main__":
-    for tester in [
-        RmsNormTester(
-            Backend.TILELANG,
-            tokens=8192,
-            hidden=3584,
-            dtype=torch.bfloat16,
-        ),
-        RmsNormTester(
-            Backend.TILELANG,
-            tokens=8192,
-            hidden=1280,
-            dtype=torch.bfloat16,
-        ),
-    ]:
+    for backend, M, K, dtype in product(
+        [Backend.TILELANG, Backend.TRITON],
+        [8192],
+        [3584],
+        [torch.bfloat16],
+    ):
+        tester = RmsNormTester(
+            backend,
+            M=M,
+            K=K,
+            dtype=dtype,
+        )
         print(tester.summary())
         print(tester.check())
         print(tester.benchmark())
