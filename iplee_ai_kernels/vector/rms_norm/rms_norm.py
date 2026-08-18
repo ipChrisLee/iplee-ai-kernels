@@ -84,6 +84,20 @@ class RmsNormTester(TesterAbc):
 
 
 if __name__ == "__main__":
-    tester = RmsNormTester(Backend.TILELANG)
-    print(tester.check())
-    print(tester.benchmark())
+    for tester in [
+        RmsNormTester(
+            Backend.TILELANG,
+            tokens=8192,
+            hidden=3584,
+            dtype=torch.bfloat16,
+        ),
+        RmsNormTester(
+            Backend.TILELANG,
+            tokens=8192,
+            hidden=1280,
+            dtype=torch.bfloat16,
+        ),
+    ]:
+        print(tester)
+        print(tester.check())
+        print(tester.benchmark())
