@@ -48,5 +48,5 @@ The uniform signature is:
 ```
 
 `{Kernel}Tester` requires a backend in its constructor and provides
-`benchmark_{kernel}` and `check_{kernel}` for performance and correctness
+`benchmark` and `check` for performance and correctness
 validation.
