@@ -40,6 +40,13 @@ class RmsNormTester(TesterAbc):
         self.dtype = dtype
         self.device = device
 
+    def summary(self) -> str:
+        return (
+            f"rms norm: backend={self.backend.value}, "
+            f"shape=({self.tokens}, {self.hidden}), "
+            f"dtype={self.dtype}, device={self.device}"
+        )
+
     def benchmark(
         self,
         *,
@@ -98,6 +105,6 @@ if __name__ == "__main__":
             dtype=torch.bfloat16,
         ),
     ]:
-        print(tester)
+        print(tester.summary())
         print(tester.check())
         print(tester.benchmark())
