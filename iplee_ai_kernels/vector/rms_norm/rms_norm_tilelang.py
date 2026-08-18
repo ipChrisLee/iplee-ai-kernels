@@ -3,6 +3,7 @@ import torch
 from tilelang import language as T
 
 
+@tilelang.jit
 def _rms_norm_tilelang(hidden: int, dtype: T.dtype, eps: float = 1e-5):
     num_tokens = T.dynamic("num_tokens")
 
@@ -26,7 +27,7 @@ def _rms_norm_tilelang(hidden: int, dtype: T.dtype, eps: float = 1e-5):
             for i in T.Parallel(hidden):
                 out[pid, i] = T.cast(x_fp32[i] * inv_rms * weight[i], dtype)
 
-    return tilelang.compile(kernel)
+    return kernel
 
 
 def rms_norm_tilelang(

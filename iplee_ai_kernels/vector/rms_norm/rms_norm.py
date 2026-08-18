@@ -1,6 +1,7 @@
 import torch
 
 from iplee_ai_kernels.backend import Backend, get_default_backend
+from iplee_ai_kernels.utils.tester import TesterAbc
 from iplee_ai_kernels.vector.rms_norm.rms_norm_tilelang import rms_norm_tilelang
 from iplee_ai_kernels.vector.rms_norm.rms_norm_triton import rms_norm_triton
 from iplee_ai_kernels.vector.rms_norm.rms_norm_torch import rms_norm_torch
@@ -23,38 +24,39 @@ def rms_norm(
     raise ValueError(f"unsupported backend: {backend}")
 
 
-class RmsNormTester:
-    def __init__(self, backend: Backend):
-        self.backend = Backend(backend)
-
-    def benchmark_rms_norm(
+class RmsNormTester(TesterAbc):
+    def benchmark(
         self,
-        x: torch.Tensor,
-        weight: torch.Tensor,
         *,
+        tokens: int = 8192,
+        hidden: int = 3584,
+        dtype: torch.dtype = torch.bfloat16,
         warmup: int = 25,
         rep: int = 100,
-    ) -> float:
-        for _ in range(warmup):
-            rms_norm(x, weight, backend=self.backend)
-        torch.cuda.synchronize()
-        starts = [torch.cuda.Event(enable_timing=True) for _ in range(rep)]
-        ends = [torch.cuda.Event(enable_timing=True) for _ in range(rep)]
-        for start, end in zip(starts, ends):
-            start.record()
-            rms_norm(x, weight, backend=self.backend)
-            end.record()
-        torch.cuda.synchronize()
-        elapsed_us = torch.tensor(
-            [s.elapsed_time(e) for s, e in zip(starts, ends)]
-        ).median() * 1_000.0
-        return float(elapsed_us)
+    ) -> dict[str, float]:
+        x = torch.randn(tokens, hidden, device="cuda", dtype=dtype)
+        weight = torch.randn(hidden, device="cuda", dtype=dtype)
+        torch_elapsed_us = self._benchmark_elapsed_us(
+            lambda: rms_norm(x, weight, backend=Backend.TORCH),
+            warmup=warmup,
+            rep=rep,
+        )
+        backend_elapsed_us = self._benchmark_elapsed_us(
+            lambda: rms_norm(x, weight, backend=self.backend),
+            warmup=warmup,
+            rep=rep,
+        )
+        return {
+            "torch_elapsed_us": torch_elapsed_us,
+            "backend_elapsed_us": backend_elapsed_us,
+            "speedup": torch_elapsed_us / backend_elapsed_us,
+        }
 
-    def check_rms_norm(
+    def check(
         self,
-        tokens: int = 8,
-        hidden: int = 128,
-        dtype: torch.dtype = torch.float16,
+        tokens: int = 8192,
+        hidden: int = 3584,
+        dtype: torch.dtype = torch.bfloat16,
     ) -> dict[str, float]:
         x = torch.randn(tokens, hidden, device="cuda", dtype=dtype)
         weight = torch.randn(hidden, device="cuda", dtype=dtype)
@@ -73,4 +75,6 @@ class RmsNormTester:
 
 
 if __name__ == "__main__":
-    print(RmsNormTester(Backend.TILELANG).check_rms_norm())
+    tester = RmsNormTester(Backend.TILELANG)
+    print(tester.check())
+    print(tester.benchmark())
