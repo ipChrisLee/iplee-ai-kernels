@@ -25,17 +25,29 @@ def rms_norm(
 
 
 class RmsNormTester(TesterAbc):
-    def benchmark(
+    def __init__(
         self,
+        backend: Backend,
         *,
         tokens: int = 8192,
         hidden: int = 3584,
         dtype: torch.dtype = torch.bfloat16,
+        device: torch.device | str = "cuda",
+    ):
+        super().__init__(backend)
+        self.tokens = tokens
+        self.hidden = hidden
+        self.dtype = dtype
+        self.device = device
+
+    def benchmark(
+        self,
+        *,
         warmup: int = 25,
         rep: int = 100,
     ) -> dict[str, float]:
-        x = torch.randn(tokens, hidden, device="cuda", dtype=dtype)
-        weight = torch.randn(hidden, device="cuda", dtype=dtype)
+        x = torch.randn(self.tokens, self.hidden, device=self.device, dtype=self.dtype)
+        weight = torch.randn(self.hidden, device=self.device, dtype=self.dtype)
         torch_elapsed_us = self._benchmark_elapsed_us(
             lambda: rms_norm(x, weight, backend=Backend.TORCH),
             warmup=warmup,
@@ -52,17 +64,14 @@ class RmsNormTester(TesterAbc):
             "speedup": torch_elapsed_us / backend_elapsed_us,
         }
 
-    def check(
-        self,
-        tokens: int = 8192,
-        hidden: int = 3584,
-        dtype: torch.dtype = torch.bfloat16,
-    ) -> dict[str, float]:
-        x = torch.randn(tokens, hidden, device="cuda", dtype=dtype)
-        weight = torch.randn(hidden, device="cuda", dtype=dtype)
+    def check(self) -> dict[str, float]:
+        x = torch.randn(self.tokens, self.hidden, device=self.device, dtype=self.dtype)
+        weight = torch.randn(self.hidden, device=self.device, dtype=self.dtype)
         actual = rms_norm(x, weight, backend=self.backend)
         expected = rms_norm(x, weight, backend=Backend.TORCH)
-        atol, rtol = (2e-2, 2e-2) if dtype == torch.bfloat16 else (1e-3, 1e-3)
+        atol, rtol = (
+            (2e-2, 2e-2) if self.dtype == torch.bfloat16 else (1e-3, 1e-3)
+        )
         torch.testing.assert_close(actual, expected, atol=atol, rtol=rtol)
 
         diff = (actual.float() - expected.float()).abs()
